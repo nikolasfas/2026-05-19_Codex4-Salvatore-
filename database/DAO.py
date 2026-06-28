@@ -23,17 +23,21 @@ class DAO():
         return res
 
     @staticmethod
-    def getArtists(genreId):
+    def getAllArtists(GenreId, K):
         conn = DBConnect.get_connection()
         cursor = conn.cursor(dictionary=True)
 
-        query = """select distinct a.ArtistId , a.Name 
-                    from artist a , album a2 , track t 
-                    where a.ArtistId = a2.ArtistId  
-                    and t.AlbumId = a2.AlbumId 
-                    and t.GenreId = %s"""
+        query = """select a2.ArtistId , a2.Name 
+                    from invoice i , invoiceline i2 , track t , album a , artist a2 
+                    where i.InvoiceId = i2.InvoiceId 
+                    and i2.TrackId = t.TrackId 
+                    and t.AlbumId = a.AlbumId 
+                    and a.ArtistId = a2.ArtistId 
+                    and t.GenreId = %s
+                    group by a2.ArtistId 
+                    having count(distinct i.CustomerId) >= %s"""
 
-        cursor.execute(query, (genreId,))
+        cursor.execute(query, (GenreId, K,))
         res = []
         for row in cursor:
             res.append(Artist(**row))
@@ -43,37 +47,69 @@ class DAO():
         return res
 
     @staticmethod
-    def getConnections(genreId):
+    def getClinets4Artist(GenreId, ArtistId):
         conn = DBConnect.get_connection()
         cursor = conn.cursor(dictionary=True)
 
-        query = """with links as(
-                    select i.TrackId , i.Quantity , i2.CustomerId , a.ArtistId 
-                    from invoiceline i , invoice i2 , track t , album a
+        query = """select distinct i.CustomerId 
+                    from invoice i , invoiceline i2 , track t , album a , artist a2 
                     where i.InvoiceId = i2.InvoiceId 
-                    and i.TrackId = t.TrackId 
+                    and i2.TrackId = t.TrackId 
                     and t.AlbumId = a.AlbumId 
-                    and t.GenreId = %s),
-                    popularity as (
-                    select a.ArtistId , sum(i.Quantity)as pop
-                    from track t , album a , invoiceline i 
-                    where t.TrackId = i.TrackId 
-                    and a.AlbumId = t.AlbumId 
+                    and a.ArtistId = a2.ArtistId 
                     and t.GenreId = %s
-                    group by a.ArtistId
-                    )
-                    select distinct l1.ArtistId as a1, p.pop as pop1, l2.ArtistId as a2, p2.pop as pop2
-                    from links l1, links l2, popularity p , popularity p2
-                    where l1.CustomerId = l2.CustomerId
-                    and l1.ArtistId < l2.ArtistId
-                    and l1.ArtistId = p.ArtistId
-                    and l2.ArtistId = p2.ArtistId"""
+                    and a2.ArtistId = %s"""
 
-        cursor.execute(query, (genreId, genreId,))
+        cursor.execute(query, (GenreId, ArtistId,))
         res = []
         for row in cursor:
-            res.append((row["a1"], row["pop1"], row["a2"], row["pop2"]))
+            res.append(row["CustomerId"])
 
         cursor.close()
         conn.close()
         return res
+
+    @staticmethod
+    def getPlaylists4Artist(GenreId, ArtistId):
+        conn = DBConnect.get_connection()
+        cursor = conn.cursor(dictionary=True)
+
+        query = """select distinct p.PlaylistId 
+                    from playlisttrack p , track t , album a , artist a2 
+                    where p.TrackId = t.TrackId 
+                    and t.AlbumId = a.AlbumId 
+                    and a.ArtistId = a2.ArtistId 
+                    and t.GenreId = %s
+                    and a2.ArtistId = %s"""
+
+        cursor.execute(query, (GenreId, ArtistId,))
+        res = []
+        for row in cursor:
+            res.append(row["PlaylistId"])
+
+        cursor.close()
+        conn.close()
+        return res
+
+    @staticmethod
+    def getTracks4Artist(GenreId, ArtistId):
+        conn = DBConnect.get_connection()
+        cursor = conn.cursor(dictionary=True)
+
+        query = """select distinct i.TrackId  
+                    from invoiceline i  , track t , album a , artist a2 
+                    where i.TrackId = t.TrackId 
+                    and t.AlbumId = a.AlbumId 
+                    and a.ArtistId = a2.ArtistId 
+                    and t.GenreId = %s
+                    and a2.ArtistId = %s"""
+
+        cursor.execute(query, (GenreId, ArtistId,))
+        res = []
+        for row in cursor:
+            res.append(row["TrackId"])
+
+        cursor.close()
+        conn.close()
+        return res
+
